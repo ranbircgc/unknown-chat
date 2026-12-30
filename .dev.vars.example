@@ -1,3 +1,6 @@
-# Copy to .dev.vars for local Worker development if needed.
-# Keep secrets out of Git. Do not commit .dev.vars.
-APP_ORIGIN = "http://localhost:8787"
+# Optional Worker-only secrets. Do not commit actual values.
+GIPHY_API_KEY=
+RATE_LIMIT_SALT=
+# Moderator Access setup: supply verified values only in the private environment.
+ACCESS_TEAM_DOMAIN=
+ACCESS_AUD=

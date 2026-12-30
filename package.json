@@ -7,9 +7,11 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "dev:worker": "wrangler dev --port 8787",
+    "dev:worker": "wrangler dev --local --port 8787 --var APP_ORIGIN:http://localhost:5173",
     "deploy:worker": "wrangler d1 migrations apply unknown-chat-db --remote && wrangler deploy",
-    "test:e2e": "playwright test"
+    "test:e2e": "npm run test:local",
+    "typecheck:worker": "tsc -p tsconfig.worker.json",
+    "test:local": "node scripts/test-local.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -17,6 +19,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261227.1",
     "@playwright/test": "^1.56.1",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
@@ -26,6 +29,9 @@
     "tailwindcss": "^3.4.17",
     "typescript": "~5.6.2",
     "vite": "^6.0.7",
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.0.0",
+    "ws": "8.23.1",
+    "miniflare": "5.20261217.1",
+    "esbuild": "0.25.12"
   }
 }

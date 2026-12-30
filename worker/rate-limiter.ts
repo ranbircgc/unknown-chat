@@ -13,8 +13,9 @@ export class RateLimiterDO {
   async fetch(request: Request): Promise<Response> {
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
     const now = Date.now();
-    const windowMs = 10 * 60 * 1000;
-    const limit = 5;
+    const gif = new URL(request.url).pathname === "/gif";
+    const windowMs = gif ? 60_000 : 10 * 60 * 1000;
+    const limit = gif ? 8 : 5;
 
     const result = await this.ctx.storage.transaction(async (txn) => {
       const current = await txn.get<RateLimitState>("window");

@@ -1,3 +1,4 @@
+import { safeGifUrl } from "./matchmaker";
 interface Env {
   DB: D1Database;
   MATCHMAKER: DurableObjectNamespace;
@@ -5,6 +6,8 @@ interface Env {
   APP_ORIGIN?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
+  GIPHY_API_KEY?: string;
+  RATE_LIMIT_SALT?: string;
 }
 
 interface SessionRow {
@@ -109,7 +112,7 @@ async function requireModerator(request: Request, env: Env) {
 
 async function findSession(request: Request, env: Env): Promise<SessionRow | null> {
   const token = getCookie(request, SESSION_COOKIE);
-  if (!token) return null;
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   const tokenHash = await sha256(token);
   const now = Math.floor(Date.now() / 1000);
   return env.DB.prepare(
@@ -125,11 +128,62 @@ function createNickname() {
 async function allowSessionCreation(request: Request, env: Env) {
   const ip = request.headers.get("CF-Connecting-IP");
   if (!ip) return { allowed: false, retryAfter: 600 };
-  const key = await sha256(ip);
+  const key = await sha256(env.RATE_LIMIT_SALT ? env.RATE_LIMIT_SALT + ":" + ip : ip);
   const id = env.SESSION_LIMITER.idFromName(key);
   const response = await env.SESSION_LIMITER.get(id).fetch("https://rate-limit.internal/check", { method: "POST" });
   if (!response.ok) return { allowed: false, retryAfter: 60 };
   return response.json() as Promise<{ allowed: boolean; retryAfter: number }>;
+}
+
+async function boundedJson(request: Request, limit = 4096): Promise<unknown> {
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new Error("Expected JSON");
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (!Number.isFinite(declared) || declared > limit || !request.body) throw new Error("Invalid body");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = []; let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) { await reader.cancel(); throw new Error("Body too large"); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const body = new Uint8Array(size); let offset = 0;
+  for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
+  return JSON.parse(new TextDecoder().decode(body));
+}
+
+async function searchGifs(request: Request, env: Env) {
+  const session = await findSession(request, env);
+  if (!session) return json({ error: "A valid guest session is required" }, 401);
+  if (!env.GIPHY_API_KEY) return json({ error: "GIF search is not configured. Text and voice still work." }, 503);
+  let query: string;
+  try {
+    const body = await boundedJson(request, 512) as { query?: unknown };
+    query = typeof body?.query === "string" ? body.query.trim() : "";
+  } catch { return json({ error: "Invalid search request" }, 400); }
+  if (!query || query.length > 50) return json({ error: "Enter a search of 1-50 characters." }, 400);
+  // Dedicated rate-limit namespace key prevents abuse without tying query strings to storage.
+  const id = env.SESSION_LIMITER.idFromName("gif:" + session.id);
+  const limit = await env.SESSION_LIMITER.get(id).fetch("https://rate-limit.internal/gif", { method: "POST" });
+  if (!limit.ok) return json({ error: "GIF search temporarily unavailable." }, 503);
+  const state = await limit.json() as { allowed: boolean; retryAfter: number };
+  if (!state.allowed) return json({ error: "Please wait before searching again." }, 429, { "retry-after": String(state.retryAfter) });
+  const url = new URL("https://api.giphy.com/v1/gifs/search");
+  url.search = new URLSearchParams({ api_key: env.GIPHY_API_KEY, q: query, limit: "12", rating: "g", lang: "en" }).toString();
+  try {
+    const response = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return json({ error: "GIF search temporarily unavailable." }, 502);
+    const data = await response.json() as { data?: Array<{ id?: string; title?: string; images?: { fixed_height?: { url?: string }; fixed_height_small?: { url?: string } } }> };
+    const gifs = Array.isArray(data.data) ? data.data.slice(0,12).flatMap(gif => {
+      const full = safeGifUrl(gif.images?.fixed_height?.url);
+      const preview = safeGifUrl(gif.images?.fixed_height_small?.url) || full;
+      return full && preview && typeof gif.id === "string" ? [{ id: gif.id.slice(0,100), title: String(gif.title || "GIF").slice(0,120), url: full, preview }] : [];
+    }) : [];
+    return json({ gifs });
+  } catch { return json({ error: "GIF search could not be reached. Try again later." }, 502); }
 }
 
 export default {
@@ -161,9 +215,9 @@ export default {
       const match = url.pathname.match(/^\/api\/admin\/reports\/([a-f0-9-]{36})\/action$/i);
       if (match && request.method === "POST") {
         let body: { action?: string; note?: string };
-        try { body = await request.json() as { action?: string; note?: string }; } catch { return json({ error: "Invalid JSON body" }, 400); }
+        try { body = await boundedJson(request) as { action?: string; note?: string }; } catch { return json({ error: "Invalid JSON body" }, 400); }
         const allowed = new Set(["reviewed", "actioned", "dismissed"]);
-        if (!body.action || !allowed.has(body.action)) return json({ error: "Invalid action" }, 400);
+        if (!body || typeof body !== "object" || !body.action || !allowed.has(body.action)) return json({ error: "Invalid action" }, 400);
         const note = typeof body.note === "string" ? body.note.trim().slice(0, 1000) : "";
         const now = Math.floor(Date.now() / 1000);
         const reportId = match[1];
@@ -184,6 +238,8 @@ export default {
       return json({ status: "ok", service: "unknown-api", mode: "prototype" });
     }
 
+    if (url.pathname === "/api/gifs/search" && request.method === "POST") return searchGifs(request, env);
+
     if (url.pathname === "/api/sessions" && request.method === "POST") {
       const limit = await allowSessionCreation(request, env);
       if (!limit.allowed) {
@@ -193,9 +249,9 @@ export default {
       }
 
       let body: { ageAttested?: boolean };
-      try { body = await request.json() as { ageAttested?: boolean }; }
+      try { body = await boundedJson(request, 512) as { ageAttested?: boolean }; }
       catch { return json({ error: "Invalid JSON body" }, 400); }
-      if (body.ageAttested !== true) return json({ error: "18+ confirmation is required" }, 400);
+      if (body?.ageAttested !== true) return json({ error: "18+ confirmation is required" }, 400);
 
       const token = randomToken();
       const tokenHash = await sha256(token);
@@ -222,10 +278,11 @@ export default {
     }
 
     if (url.pathname === "/api/sessions/me" && request.method === "DELETE") {
-      const token = getCookie(request, SESSION_COOKIE);
-      if (token) {
-        await env.DB.prepare("UPDATE guest_sessions SET status = 'revoked' WHERE token_hash = ?")
-          .bind(await sha256(token)).run();
+      const session = await findSession(request, env);
+      if (session) {
+        await env.DB.prepare("UPDATE guest_sessions SET status = 'revoked' WHERE id = ?").bind(session.id).run();
+        const stub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName("global-matchmaker"));
+        await stub.fetch("https://matchmaker.internal/_revoke", { method: "DELETE", headers: { "x-unknown-session-id": session.id } });
       }
       return json({ ok: true }, 200, { "set-cookie": clearCookie(url) });
     }
@@ -236,14 +293,16 @@ export default {
 
       const mode = url.searchParams.get("mode") === "interests" ? "interests" : "random";
       const language = (url.searchParams.get("language") ?? "Any language").slice(0, 24);
-      const interests = (url.searchParams.get("interests") ?? "")
-        .split(",").map((item) => item.trim().slice(0, 40)).filter(Boolean).slice(0, 5);
+      const interests = [...new Set((url.searchParams.get("interests") ?? "")
+        .split(",").map((item) => item.trim().slice(0, 40)).filter(Boolean))].slice(0, 5);
+      if (mode === "interests" && !interests.length) return json({ error: "At least one interest is required" }, 400);
 
       const id = env.MATCHMAKER.idFromName("global-matchmaker");
       const stub = env.MATCHMAKER.get(id);
       const headers = new Headers(request.headers);
       headers.set("x-unknown-session-id", session.id);
       headers.set("x-unknown-nickname", session.nickname);
+      headers.set("x-unknown-expires-at", String(session.expires_at));
       headers.set("x-unknown-mode", mode);
       headers.set("x-unknown-language", language);
       headers.set("x-unknown-interests", JSON.stringify(interests));
@@ -256,6 +315,7 @@ export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     const now = Math.floor(Date.now() / 1000);
     ctx.waitUntil(env.DB.batch([
+      env.DB.prepare("DELETE FROM moderation_audit WHERE created_at <= ?").bind(now - 90 * 24 * 60 * 60),
       env.DB.prepare("DELETE FROM conversation_reports WHERE expires_at <= ?").bind(now),
       env.DB.prepare("DELETE FROM user_blocks WHERE expires_at <= ?").bind(now),
       env.DB.prepare("DELETE FROM guest_sessions WHERE expires_at <= ? OR status = 'revoked'").bind(now),

@@ -2,58 +2,53 @@
 
 **Talk freely. Stay unknown.**
 
-UNKNOWN is a website-only, anonymous stranger-chat prototype. It is being built as a responsive browser experience for desktop, tablet, and mobile browsers. No native Android, iOS, or desktop app is in scope.
+An 18+ text-first anonymous guest-chat prototype for browsers. It uses a Cloudflare Worker, hibernating Durable Objects for matching and messaging, local D1 records for temporary sessions and safety metadata, and React on Cloudflare Pages. This is not a production safety certification, identity verification, or a staffed emergency service.
 
-## Current status
+## What works in the codebase
 
-The repository contains an early real-time prototype with guest sessions, WebSocket matching, and text messaging. Recent hardening adds:
-- Per-IP session-creation throttling (5 attempts per 10-minute window; the IP is hashed before use as a Durable Object key)
-- Single active WebSocket per guest session
-- Per-socket message and typing-event throttles
-- Strict WebSocket Origin checks, bounded payloads, and safer API response headers
-- Language compatibility checks during matching
-- Static security headers, robots.txt, sitemap, canonical and social metadata
+- Random or shared-interest matching with language compatibility and one live socket per guest session.
+- Room-specific messages, delivery acknowledgement from the relay (not a read receipt), bounded event rates, next/leave/block/report controls and safe rematching.
+- Temporary voice notes (HTTPS, explicit microphone permission, 0.5-30 seconds, 1.5 MB maximum) without audio storage by the application.
+- Optional GIPHY search through the Worker, without a key in browser JavaScript. Received media loads only when the recipient chooses. GIPHY has its own privacy terms.
+- Privacy-first, responsive light/dark interface, visible keyboard focus, native modal safety dialogs, reduced-motion support, and no third-party fonts.
+- Reports store a reason and temporary session references (no transcript). The moderator API requires Cloudflare Access JWT verification. Reviewer operations require a trained authorized human.
 
-These controls are a baseline, not a security certification or production abuse-prevention system. The 18+ checkbox remains self-attestation only. Reports and blocks are not yet connected to a staffed moderation workflow.
+Age confirmation is self-attestation only. Blocks are session-level. Legal operator contact, age assurance, bot mitigation, staffed moderation and operational review remain launch blockers. Do not treat this public prototype as a production-ready anonymous service.
 
-The frontend foundation includes:
-- Responsive landing page and product positioning
-- Random and interest-based onboarding UI
-- Language preference and 18+ self-attestation UI
-- Simulated chat interface with text composer
-- Report, block, and next-stranger interaction previews
-- Safety and privacy messaging
+## Local setup and testing
 
-**Important:** This is currently a frontend prototype. It does not connect real strangers, verify age, submit reports, enforce blocks, or provide production security. Do not use it as a live chat service.
+Requires Node.js 22.19+ or newer LTS. No paid account or real API key is required for local tests.
 
-## Stack
+```sh
+npm ci
+npm run build
+npm run typecheck:worker
+npx playwright install chromium
+npm run test:local
+```
 
-- React + TypeScript + Vite
-- Tailwind CSS
-- Lucide icons
+The tests run a fresh in-memory Miniflare D1/Durable Object runtime, all local synthetic WebSockets and an isolated local browser through a same-origin proxy. They deliberately do not create guest sessions, reports, blocks or messages against production. Optional real GIPHY search is not called by tests.
 
-## Run locally
+For interactive local development:
 
-```bash
-npm install
+```sh
+npx wrangler d1 migrations apply unknown-chat-db --local
+npm run dev:worker
+# separate terminal:
 npm run dev
 ```
 
-Build for production:
+Open http://localhost:5173. The Vite dev proxy forwards /api and WebSockets to the local Worker. See [local development](docs/local-development.md) and [moderation setup](docs/MODERATION_CONSOLE_SETUP.md).
 
-```bash
-npm run build
-```
+Production deployment remains an explicit operator action. Deploy matching Worker and Pages versions together, configure Cloudflare Access and optional Worker secrets, validate real health and operations without connecting to unsuspecting guests, and do not use the prototype as a live service until launch blockers are resolved. No deployment occurs from the build workflow or local tests.
 
-## Product principles
+## Engineering notes
 
-- Website only; no native app or PWA requirement
-- Guest-first identity; no public profile
-- Text-first conversations
-- Visible report, block, and leave controls
-- No fabricated live-user counts or fake matching claims
-- Free-tier infrastructure only; quotas and limitations must be respected
+- Durable Object WebSocket attachments are preserved across hibernation; room state changes are serialized around awaited D1 requests.
+- The temporary session cookie is HttpOnly, SameSite=Strict, Secure outside loopback. The Worker requires the exact configured origin for socket upgrades.
+- The Pages policy limits network and media origins, grants microphone only to its own origin, and denies frames/camera/location. Worker responses carry their own restrictive API headers.
+- The software does not promise cryptographic anonymity or end-to-end encryption; use only HTTPS and do not share identifying information.
+- Theme is stored locally; chats are not persisted by the frontend.
+- The legal pages are explicitly incomplete drafts and require qualified review.
 
-## Planned backend
-
-Cloudflare Workers, Durable Objects, D1, and Turnstile are planned for a later phase. Real-time messaging, secure sessions, moderation workflows, defensible age assurance, privacy/retention controls, and legal review are required before a public launch.
+See [Cloudflare Durable Object WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/), [Pages headers](https://developers.cloudflare.com/pages/configuration/headers/), [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) and [WAI modal dialogue guidance](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).

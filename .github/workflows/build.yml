@@ -1,23 +1,27 @@
-name: Build and Worker bundle check
-
+name: Build and isolated runtime tests
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
-
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+          cache: npm
+      - run: npm ci
       - run: npm run build
-      - name: Validate Cloudflare Worker bundle
+      - run: npm run typecheck:worker
+      - name: Validate Worker bundle without deployment
         run: npx wrangler deploy --dry-run
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:local

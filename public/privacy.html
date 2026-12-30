@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111210">
+  <meta name="theme-color" content="#0c191b">
   <meta name="description" content="Read the UNKNOWN privacy policy and understand what information is handled when you use the service.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>Privacy Policy | UNKNOWN</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;background:#111210;color:#f2f0e9;font:16px/1.75 Arial,Helvetica,sans-serif}a{color:#d7a66a}header,main,footer{width:min(820px,calc(100% - 40px));margin:auto}header{padding:28px 0;border-bottom:1px solid #34352f}header a{color:#f2f0e9;text-decoration:none;font-weight:700;letter-spacing:.08em}main{padding:56px 0 80px}h1,h2{line-height:1.2;letter-spacing:-.03em}h1{font-size:clamp(36px,7vw,54px);margin:0 0 12px}h2{font-size:21px;margin:34px 0 10px}p,li{color:#c6c5bb}.meta{color:#a6a69b;font-size:13px}strong{color:#f2f0e9}footer{padding:22px 0 35px;border-top:1px solid #34352f;font-size:13px;color:#a6a69b}nav{display:flex;gap:20px;flex-wrap:wrap}
+    *{box-sizing:border-box}body{margin:0;background:#0c191b;color:#e9f5f1;font:16px/1.75 Arial,Helvetica,sans-serif}a{color:#8be8ce}header,main,footer{width:min(820px,calc(100% - 40px));margin:auto}header{padding:28px 0;border-bottom:1px solid #365256}header a{color:#e9f5f1;text-decoration:none;font-weight:700;letter-spacing:.08em}main{padding:56px 0 80px}h1,h2{line-height:1.2;letter-spacing:-.03em}h1{font-size:clamp(36px,7vw,54px);margin:0 0 12px}h2{font-size:21px;margin:34px 0 10px}p,li{color:#b2c9c4}.meta{color:#b2c9c4;font-size:13px}strong{color:#e9f5f1}footer{padding:22px 0 35px;border-top:1px solid #365256;font-size:13px;color:#b2c9c4}nav{display:flex;gap:20px;flex-wrap:wrap}
   </style>
 </head>
 <body>
 <header><a href="/">UNKNOWN</a></header>
 <main>
-  <p class="meta">Last updated: 4 November 2026 · Draft for review before public launch</p>
+  <p class="meta">Last updated: 30 December 2026 · Draft for review before public launch</p>
   <h1>Privacy Policy</h1>
   <p>This policy explains how UNKNOWN handles information when you use its anonymous, text-based conversation service. UNKNOWN is designed not to require a public profile, email address, phone number or real name. Anonymous use does not mean that no technical data is processed.</p>
   <h2>1. Who operates UNKNOWN</h2>
@@ -24,10 +24,10 @@
     <li><strong>Guest session:</strong> A random session identifier, generated nickname, session status, creation and expiry timestamps, and the fact that you checked the 18+ confirmation. The session cookie contains a random token; the database stores its hash rather than the raw token.</li>
     <li><strong>Conversation preferences:</strong> Matching mode, selected interests and language are sent to the matching service while you seek a conversation.</li>
     <li><strong>Messages and voice notes:</strong> Text and short voice-note audio are relayed between the two connected guests. The application does not save message transcripts or audio files to its database or object storage. Voice audio is forwarded through the active real-time connection and may be held temporarily in service memory and the recipient browser while being delivered or played.</li>
-    <li><strong>GIF search and sharing:</strong> When GIF search is configured and used, the search query is sent directly from your browser to GIPHY. GIPHY may receive your IP address and request/device data under its own privacy terms. Selected GIFs are loaded by both guests from GIPHY's media CDN; UNKNOWN stores neither the GIF file nor a copy of it.</li>
+    <li><strong>GIF search and sharing:</strong> When GIF search is configured and used, the search query is sent to our Worker and forwarded to GIPHY. The recipient chooses whether to load a shared GIF; those who load GIF media from GIPHY's CDN may disclose their IP address and request/device data to GIPHY under its own privacy terms.  UNKNOWN stores neither the GIF file nor a copy of it.</li>
     <li><strong>Reports:</strong> If you report a conversation, the service stores the report reason, temporary session references, status and timestamps. It does not attach the chat transcript.</li>
     <li><strong>Blocks:</strong> If you block someone, temporary session references and timestamps are stored to prevent those two guest sessions from being matched again during the block period.</li>
-    <li><strong>Security and operations:</strong> The hosting and network provider may process connection data such as IP address, request metadata and diagnostic logs. The application hashes the connecting IP before using it as a session-creation rate-limit key.</li>
+    <li><strong>Security and operations:</strong> The hosting and network provider may process connection data such as IP address, request metadata and diagnostic logs. The application hashes the connecting IP before using it as a session-creation rate-limit key. The operator can configure an additional secret salt; a hash is pseudonymous, not proof of anonymity.</li>
   </ul>
   <h2>3. Cookies and session duration</h2>
   <p>UNKNOWN uses a first-party, HttpOnly, Secure (on HTTPS), SameSite=Strict guest-session cookie. The cookie is configured to expire after four hours. A guest session is also time-limited. Closing a tab does not necessarily revoke the session immediately; it expires automatically. You can leave a conversation using the in-product controls.</p>
@@ -40,9 +40,9 @@
     <li>To maintain, secure and troubleshoot the service.</li>
   </ul>
   <h2>5. Retention</h2>
-  <p>Guest sessions are configured for a four-hour lifetime. Report records are configured to expire after 90 days. Session-level block records are configured to expire after 180 days. A daily scheduled cleanup removes expired reports, blocks and expired or revoked guest sessions. Moderation audit records currently have no automatic expiry configured. Infrastructure-provider logs may follow that provider's separate retention schedule. These periods may change if the service is updated; this policy must be reviewed whenever data handling changes.</p>
+  <p>Guest sessions are configured for a four-hour lifetime. Report records are configured to expire after 90 days. Session-level block records are configured to expire after 180 days. A daily scheduled cleanup removes expired reports, blocks and expired or revoked guest sessions. Moderation audit records are configured to expire after 90 days. Infrastructure-provider logs may follow that provider's separate retention schedule. These periods may change if the service is updated; this policy must be reviewed whenever data handling changes.</p>
   <h2>6. Service providers and transfers</h2>
-  <p>UNKNOWN currently uses Cloudflare services for hosting, application execution, database storage and real-time connections. Those providers process information as needed to deliver and secure the service, under their own terms and privacy documentation. If GIF search is enabled, GIPHY receives search requests directly from your browser and serves selected media from its CDN. Review GIPHY's privacy and API terms before enabling this feature. Infrastructure may process data outside your state or country. The operator must verify applicable contractual, transfer and disclosure requirements before launch.</p>
+  <p>UNKNOWN currently uses Cloudflare services for hosting, application execution, database storage and real-time connections. Those providers process information as needed to deliver and secure the service, under their own terms and privacy documentation. If GIF search is enabled, GIPHY receives search queries via the Worker and serves GIF previews and explicitly loaded media from its CDN. Review GIPHY's privacy and API terms before enabling this feature. Infrastructure may process data outside your state or country. The operator must verify applicable contractual, transfer and disclosure requirements before launch.</p>
   <h2>7. Safety and age</h2>
   <p>UNKNOWN is intended for adults aged 18 and over. The current age gate is a self-attestation checkbox, not identity or age verification. Do not treat it as proof of age. Do not share passwords, financial details, addresses or other identifying information in a conversation. Reports are not guaranteed to be reviewed until a trained moderation team and response process are operating.</p>
   <h2>8. Your choices and requests</h2>
