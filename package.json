@@ -11,7 +11,8 @@
     "deploy:worker": "wrangler d1 migrations apply unknown-chat-db --remote && wrangler deploy",
     "test:e2e": "npm run test:local",
     "typecheck:worker": "tsc -p tsconfig.worker.json",
-    "test:local": "node scripts/test-local.mjs"
+    "test:local": "node scripts/test-local.mjs",
+    "dev:worker:ephemeral": "node scripts/dev-local.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

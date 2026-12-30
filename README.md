@@ -15,32 +15,53 @@ An 18+ text-first anonymous guest-chat prototype for browsers. It uses a Cloudfl
 
 Age confirmation is self-attestation only. Blocks are session-level. Legal operator contact, age assurance, bot mitigation, staffed moderation and operational review remain launch blockers. Do not treat this public prototype as a production-ready anonymous service.
 
-## Local setup and testing
+## Quick start (local, no Cloudflare account needed)
 
-Requires Node.js 22.19+ or newer LTS. No paid account or real API key is required for local tests.
+Install [Node.js](https://nodejs.org/) 22.19+ (a supported LTS release, such as Node 24) and npm. For a Git clone, install Git as well. Download this repository using one of these options:
+
+```sh
+git clone https://github.com/ranbircgc/unknown-chat.git
+cd unknown-chat
+```
+
+Or select **Code > Download ZIP** on GitHub, extract the ZIP, and open a terminal in the extracted folder containing `package.json`. No API keys or paid account are needed.
+
+Open terminal 1 at the project root:
 
 ```sh
 npm ci
+npx wrangler d1 migrations apply unknown-chat-db --local
+npm run dev:worker
+```
+
+Keep the local Worker running. In a second terminal in the same folder:
+
+```sh
+npm run dev
+```
+
+Open **http://localhost:5173** (use this exact host and port) and accept the 18+ self-attestation. For a local-only chat, use a regular browser window and a separate private/incognito window as two synthetic guests, or two independent browser profiles. Two tabs in the same browser profile share the temporary guest session and are not two separate guests. Stop both terminals with Ctrl+C.
+
+The Vite dev proxy forwards `/api` and WebSockets to the Worker at 127.0.0.1:8787. If either port is already in use, stop that conflicting developer service first; do not connect to a different instance. To verify the correct local server is responding, open http://localhost:5173/api/health and look for the JSON fields `status: "ok"` and `service: "unknown-api"`. Local session and moderation metadata are kept in the project's ignored `.wrangler/` directory. No Cloudflare sign-in or remote resources are needed. GIF search is disabled by default. If Wrangler cannot start in a restricted development environment (for example, `uv_interface_addresses`), use `npm run dev:worker:ephemeral` instead of `npm run dev:worker`; this initializes fresh in-memory D1 and Durable Objects and discards all data when stopped. No credentials or migrations command are needed for the ephemeral option.
+
+## Build and isolated tests
+
+After `npm ci`:
+
+```sh
 npm run build
 npm run typecheck:worker
 npx playwright install chromium
 npm run test:local
 ```
 
-The tests run a fresh in-memory Miniflare D1/Durable Object runtime, all local synthetic WebSockets and an isolated local browser through a same-origin proxy. They deliberately do not create guest sessions, reports, blocks or messages against production. Optional real GIPHY search is not called by tests.
+On supported Linux distributions that lack Chromium system dependencies, use `npx playwright install --with-deps chromium` instead (installation of OS packages may require administrator rights). See [Playwright browser setup](https://playwright.dev/docs/browsers) for supported platforms.
 
-For interactive local development:
+The tests run a fresh in-memory Miniflare D1/Durable Object runtime, all local synthetic WebSockets and an isolated local browser through a same-origin proxy. They deliberately do not create guest sessions, reports, blocks or messages against production. Optional real GIPHY search is not called by tests. `npm run build` creates `dist/`; a static-only preview is not a working chat backend.
 
-```sh
-npx wrangler d1 migrations apply unknown-chat-db --local
-npm run dev:worker
-# separate terminal:
-npm run dev
-```
+See [local development and deployment](docs/local-development.md) and [moderation setup](docs/MODERATION_CONSOLE_SETUP.md).
 
-Open http://localhost:5173. The Vite dev proxy forwards /api and WebSockets to the local Worker. See [local development](docs/local-development.md) and [moderation setup](docs/MODERATION_CONSOLE_SETUP.md).
-
-Production deployment remains an explicit operator action. Deploy matching Worker and Pages versions together, configure Cloudflare Access and optional Worker secrets, validate real health and operations without connecting to unsuspecting guests, and do not use the prototype as a live service until launch blockers are resolved. No deployment occurs from the build workflow or local tests.
+Production deployment remains an explicit operator action. Deploy matching Worker and Pages versions together, using your own authorized Cloudflare resources, configure Cloudflare Access and optional Worker secrets, validate real health and operations without connecting to unsuspecting guests, and do not use the prototype as a live service until launch blockers are resolved. No deployment occurs from the build workflow or local tests.
 
 ## Engineering notes
 
