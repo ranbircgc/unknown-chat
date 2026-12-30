@@ -4,7 +4,7 @@ import { Sun, Moon, ArrowRight, ArrowUpRight, ShieldCheck, Sparkles, MessageCirc
 type Screen = 'home' | 'setup' | 'chat';
 type Mode = 'random' | 'interests';
 type Connection = 'idle' | 'connecting' | 'waiting' | 'connected' | 'error';
-type ChatMessage = { id?: string; from: 'me' | 'them'; text: string; time: string; kind?: 'text' | 'gif' | 'voice'; mediaUrl?: string; durationMs?: number; pending?: boolean; failed?: boolean; loaded?: boolean };
+type ChatMessage = { id?: string; from: 'me' | 'them'; text: string; time: string; kind?: 'text' | 'gif' | 'voice'; mediaUrl?: string; durationMs?: number; pending?: boolean; failed?: boolean; unconfirmed?: boolean; loaded?: boolean };
 type ServerEvent = { type?: string; message?: string; text?: string; sentAt?: number; reason?: string; roomId?: string; protocol?: number; clientId?: string; mimeType?: string; durationMs?: number; size?: number; url?: string; alt?: string };
 type Gif = { id: string; title: string; url: string; preview: string };
 type Voice = { blob: Blob; socket: WebSocket; room: string | null; clientId: string; durationMs: number; mimeType: string; audioUrl?: string; sent?: boolean };
@@ -161,12 +161,17 @@ function App() {
       if(data.protocol===2)protocolRef.current=2;
       if(data.type==='match.found'){
         clearRoom();roomRef.current=typeof data.roomId==='string'?data.roomId:'legacy-room';
-        setConnectionState('connected');setChatStatus('You are connected. Be respectful and protect your privacy.');setNotice('');return;
+        setConnectionState('connected');setChatStatus(protocolRef.current===2?'You are connected. Be respectful and protect your privacy.':'Connected via the legacy chat service. Text delivery cannot be confirmed; GIF search is unavailable. Protect your privacy.');setNotice('');return;
       }
       if(data.roomId && data.roomId!==roomRef.current && data.type!=='queue.waiting')return;
       if(data.type==='queue.waiting'){clearRoom();setConnectionState('waiting');setChatStatus('Looking for a compatible anonymous guest.');setNotice('');}
       else if(data.type==='room.closed'){clearRoom();setConnectionState('waiting');setChatStatus((data.reason||'Conversation ended.')+' Finding your next stranger.');setNotice('');}
-      else if(data.type==='block.saved'){clearRoom();setConnectionState('waiting');setChatStatus('Guest blocked. Looking for someone else.');setNotice(data.message||'Guest blocked.');}
+      else if(data.type==='block.saved'){
+        // Legacy Worker sends queue/match before the block acknowledgement.
+        // Preserve that newly announced room; protocol 2 explicitly closes the old room first.
+        if(protocolRef.current===2){clearRoom();setConnectionState('waiting');setChatStatus('Guest blocked. Looking for someone else.');}
+        setModal(null);setModalPending(false);setNotice(data.message||'Guest blocked.');
+      }
       else if(data.type==='report.received'){setModal(null);setModalPending(false);setNotice(data.message||'Report recorded. Review is not guaranteed.');}
       else if(data.type==='session.replaced'||data.type==='session.expired'){
         clearRoom();setConnectionState('error');setNotice(data.message||'Guest session ended. Start again to continue.');
@@ -240,16 +245,17 @@ function App() {
     if(connectionState!=='connected'){setNotice('Wait until a stranger connects.');return;}
     const id=crypto.randomUUID();
     if(!sendEvent({type:'message.send',text:value,clientId:id})){setNotice('Could not send. Try reconnecting.');return;}
-    append({id,from:'me',text:value,time:'Now',pending:protocolRef.current===2});awaitAck(id,roomRef.current);setDraft('');
+    append({id,from:'me',text:value,time:'Now',pending:protocolRef.current===2,unconfirmed:protocolRef.current!==2});awaitAck(id,roomRef.current);setDraft('');
   };
   const sendGif=(gif:Gif)=>{
     const url=validGif(gif.url);if(!url||connectionState!=='connected')return;
     const id=crypto.randomUUID();
     if(!sendEvent({type:'gif.send',url,alt:gif.title,clientId:id}))return;
-    append({id,from:'me',text:gif.title||'GIF',kind:'gif',mediaUrl:url,loaded:true,time:'Now',pending:protocolRef.current===2});awaitAck(id,roomRef.current);setShowGifPicker(false);
+    append({id,from:'me',text:gif.title||'GIF',kind:'gif',mediaUrl:url,loaded:true,time:'Now',pending:protocolRef.current===2,unconfirmed:protocolRef.current!==2});awaitAck(id,roomRef.current);setShowGifPicker(false);
   };
   const searchGifs=async()=>{
     if(connectionState!=='connected'||!roomRef.current)return;
+    if(protocolRef.current!==2){setGifError('GIF search is unavailable until the chat service is updated.');return;}
     const query=gifQuery.trim().slice(0,50);if(!query){setGifError('Enter a word to search for.');return;}
     gifAbort.current?.abort();const controller=new AbortController();gifAbort.current=controller;
     setGifLoading(true);setGifError('');setGifResults([]);
@@ -392,7 +398,7 @@ function App() {
         <div className="chat-layout">
           <aside className="chat-sidebar"><button className="back-link" onClick={leaveChat}><ChevronLeft size={16}/> Exit chat</button><div className="sidebar-label">YOUR SESSION</div><div className="session-card"><div className="session-avatar"><UserRound size={17}/></div><div><b>You are {nickname}</b><small>Guest session · Temporary</small></div></div><div className="sidebar-label">YOUR PREFERENCES</div><div className="preference-line"><Globe2 size={15}/>{language}</div><div className="preference-line"><Sparkles size={15}/>{mode === 'random' ? 'Random matching' : selected.slice(0, 3).join(', ')}</div><div className="privacy-note"><LockKeyhole size={16}/><span><b>Keep it personal, not identifiable.</b><small>Don't share passwords, addresses, or financial details.</small></span></div></aside>
           <section className="chat-panel"><div className="chat-header"><div className="stranger-avatar"><UserRound size={19}/></div><div className="stranger-info"><b>Someone new</b><small><span className={connectionState === "connected" ? "live-dot connected" : "live-dot"}/> {connectionState === "connected" ? "Connected" : connectionState === "waiting" ? "Finding a stranger" : connectionState === "error" ? "Disconnected" : "Connecting"}</small></div><div className="chat-actions"><button title="Report" aria-label="Report conversation" disabled={connectionState!=='connected'} onClick={() => {setModalPending(false);setModal('report')}}><Flag size={16}/></button><button title="Block" aria-label="Block guest" disabled={connectionState!=='connected'} onClick={() => {setModalPending(false);setModal('block')}}><Ban size={16}/></button><button className="next-button" onClick={nextDemo} disabled={connectionState==='connecting'||connectionState==='waiting'}><Shuffle size={14}/><span>{connectionState==='error'||connectionState==='idle'?'Reconnect':'Next stranger'}</span></button></div></div>
-            <div className="message-area" role="log" aria-live="polite" aria-label="Conversation messages" ref={messageArea}><div className="chat-date">A NEW CONVERSATION</div><div className="conversation-hint">{chatStatus}</div>{messages.map((m, i) => <div key={m.id||i} className={m.from === 'me' ? 'message-row mine' : 'message-row'}><div className="message-avatar">{m.from === 'me' ? 'U' : '?'}</div><div className="message-content"><div className="message-meta">{m.from === 'me' ? 'You' : 'Someone new'} <span>{m.failed?'Not sent':m.pending?'Sending':m.time}</span></div><div className={m.failed?'message-bubble failed':'message-bubble'}>{m.kind === 'gif' && m.mediaUrl ? (m.loaded?<img className="chat-gif" src={m.mediaUrl} alt={m.text} loading="lazy" referrerPolicy="no-referrer"/>:<button className="load-gif" onClick={()=>setMessages(current=>current.map((msg,index)=>index===i?{...msg,loaded:true}:msg))}>Load GIF from GIPHY</button>) : m.kind === 'voice' && m.mediaUrl ? <audio className="chat-audio" controls preload="metadata" src={m.mediaUrl}/> : m.text}</div></div></div>)}</div>
+            <div className="message-area" role="log" aria-live="polite" aria-label="Conversation messages" ref={messageArea}><div className="chat-date">A NEW CONVERSATION</div><div className="conversation-hint">{chatStatus}</div>{messages.map((m, i) => <div key={m.id||i} className={m.from === 'me' ? 'message-row mine' : 'message-row'}><div className="message-avatar">{m.from === 'me' ? 'U' : '?'}</div><div className="message-content"><div className="message-meta">{m.from === 'me' ? 'You' : 'Someone new'} <span>{m.failed?'Not sent':m.pending?'Sending':m.unconfirmed?'Unconfirmed':m.time}</span></div><div className={m.failed?'message-bubble failed':'message-bubble'}>{m.kind === 'gif' && m.mediaUrl ? (m.loaded?<img className="chat-gif" src={m.mediaUrl} alt={m.text} loading="lazy" referrerPolicy="no-referrer"/>:<button className="load-gif" onClick={()=>setMessages(current=>current.map((msg,index)=>index===i?{...msg,loaded:true}:msg))}>Load GIF from GIPHY</button>) : m.kind === 'voice' && m.mediaUrl ? <audio className="chat-audio" controls preload="metadata" src={m.mediaUrl}/> : m.text}</div></div></div>)}</div>
             {showGifPicker && <div className="gif-picker"><div className="gif-search-row"><input value={gifQuery} maxLength={50} onChange={e => setGifQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') searchGifs(); }} placeholder="Search GIFs..." aria-label="GIF search"/><button onClick={searchGifs} disabled={gifLoading} aria-label="Search GIFs"><Search size={15}/></button><button onClick={() => {gifAbort.current?.abort();setGifLoading(false);setShowGifPicker(false)}} aria-label="Close GIF picker"><X size={15}/></button></div>{gifError && <p className="gif-error">{gifError}</p>}<div className="gif-results">{gifResults.map(gif => <button key={gif.id} onClick={() => sendGif(gif)}><img src={gif.preview} alt={gif.title} loading="lazy" referrerPolicy="no-referrer"/></button>)}</div><div className="giphy-credit">Powered by GIPHY. Searching contacts GIPHY via our service; loading media contacts its CDN.</div></div>}<div className="composer"><button className="media-tool" disabled={connectionState!=='connected'} onClick={() => { setShowGifPicker(v => !v); setGifError(''); }} aria-label="Choose a GIF" title="Choose a GIF"><Image size={17}/></button><textarea aria-label="Message" disabled={connectionState!=='connected'} value={draft} maxLength={2000} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendMessage(); } }} placeholder="Write something kind..." rows={1}/><span>{draft.length}/2000</span><button className="media-tool" disabled={connectionState!=='connected'||voicePending} onClick={toggleVoiceRecording} aria-label={isRecording ? 'Stop recording' : 'Record voice note'} title={isRecording ? 'Stop recording' : 'Record voice note'}>{isRecording ? <Square size={15}/> : <Mic size={17}/>}</button><button onClick={sendMessage} disabled={connectionState!=='connected'||!draft.trim()} aria-label="Send message"><Send size={17}/></button></div><div className="chat-bottom-note"><LockKeyhole size={12}/> Messages and voice notes are not saved by the application. Recipients can copy or record them.</div>
           </section>
         </div>

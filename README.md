@@ -52,3 +52,7 @@ Production deployment remains an explicit operator action. Deploy matching Worke
 - The legal pages are explicitly incomplete drafts and require qualified review.
 
 See [Cloudflare Durable Object WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/), [Pages headers](https://developers.cloudflare.com/pages/configuration/headers/), [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) and [WAI modal dialogue guidance](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
+
+### Deployment compatibility
+
+The Pages frontend accepts the legacy Worker protocol for text and voice. Legacy text is explicitly unconfirmed, GIF search is unavailable, and the frontend preserves a new room when a legacy block acknowledgement arrives after a rematch. The updated Worker is required for the protocol 2 acknowledgements, stronger room isolation, expiration, and server-side security fixes. Deploy the updated Worker through the authorized Cloudflare workflow before treating these guarantees as active in production.
